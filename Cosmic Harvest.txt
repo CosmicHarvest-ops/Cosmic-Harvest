@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Harvest - Juego Espacial Original</title>
+    <meta name="description" content="Cosmic Harvest: Juego de estrategia y gestión espacial donde cultivas recursos y defendes tu base de meteoritos.">
+    <meta name="author" content="Diseñado por Dola (ex Cici)">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+
+        body {
+            background-color: #0a0a1a;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 15px 0;
+            min-height: 100vh;
+        }
+
+        #gameHeader {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        #gameHeader h1 {
+            color: #4a90e2;
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        #gameHeader p {
+            color: #a0a8b3;
+            font-size: 14px;
+        }
+
+        #statsPanel {
+            width: calc(100% - 30px);
+            max-width: 800px;
+            background-color: #151530;
+            border: 1px solid #2a4a8f;
+            border-radius: 8px;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .statItem {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .statLabel {
+            color: #a0a8b3;
+            font-size: 14px;
+        }
+
+        .statValue {
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        #gameCanvas {
+            border: 2px solid #2a4a8f;
+            border-radius: 8px;
+            background-color: #101025;
+            width: calc(100% - 30px);
+            max-width: 800px;
+            height: auto;
+        }
+
+        #gameInstructions {
+            width: calc(100% - 30px);
+            max-width: 800px;
+            background-color: #151530;
+            border: 1px solid #2a4a8f;
+            border-radius: 8px;
+            padding: 12px 15px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #a0a8b3;
+        }
+
+        #gameInstructions h3 {
+            color: #4a90e2;
+            font-size: 16px;
+            margin-bottom: 5px;
+        }
+
+        #gameInstructions ul {
+            list-style-position: inside;
+            gap: 3px;
+            display: flex;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameHeader">
+        <h1>✨ Cosmic Harvest ✨</h1>
+        <p>Juego de estrategia y gestión espacial - Original y sin fallos</p>
+    </div>
+
+    <div id="statsPanel">
+        <div class="statItem">
+            <span class="statLabel">Energía:</span>
+            <span class="statValue" id="energy">100</span>
+        </div>
+        <div class="statItem">
+            <span class="statLabel">Minerales:</span>
+            <span class="statValue" id="minerals">50</span>
+        </div>
+        <div class="statItem">
+            <span class="statLabel">Agua:</span>
+            <span class="statValue" id="water">30</span>
+        </div>
+        <div class="statItem">
+            <span class="statLabel">Tiempo restante:</span>
+            <span class="statValue" id="time">180</span>s
+        </div>
+        <div class="statItem">
+            <span class="statLabel">Protección:</span>
+            <span class="statValue" id="shield">0</span>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <div id="gameInstructions">
+        <h3>📋 Cómo jugar:</h3>
+        <ul>
+            <li>Haz clic alrededor de la base VERDE para construir estructuras</li>
+            <li>- Cercano: Paneles de energía (producen energía)</li>
+            <li>- Medio: Minas de minerales (producen minerales)</li>
+            <li>- Lejano: Generadores de escudo (defienden de meteoritos)</li>
+            <li>Recoge los recursos azules (agua) y grises (minerales) que aparecen</li>
+            <li>Objetivo: Alcanzar 200 minerales y 300 energía antes de que acabe el tiempo</li>
+        </ul>
+    </div>
+
+    <script>
+        // === INICIALIZACIÓN GENERAL ===
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let gameLoopId;
+
+        // === DATOS DEL JUGADOR ===
+        const player = {
+            baseX: 400,
+            baseY: 300,
+            radius: 25,
+            energy: 100,
+            minerals: 50,
+            water: 30,
+            shieldLevel: 0,
+            timeLeft: 180
+        };
+
+        // === ELEMENTOS DEL JUEGO ===
+        const structures = [];
+        const meteorites = [];
+        const resources = [];
+
+        // === REFERENCIAS AL DOM ===
+        const statsElements = {
+            energy: document.getElementById('energy'),
+            minerals: document.getElementById('minerals'),
+            water: document.getElementById('water'),
+            time: document.getElementById('time'),
+            shield: document.getElementById('shield')
+        };
+
+        // === TIPOS DE ESTRUCTURAS ===
+        const STRUCTURE_TYPES = {
+            ENERGY: { 
+                cost: { minerals: 20, water: 10 }, 
+                production: 5, 
+                color: '#ffd700',
+                label: 'Panel de Energía'
+            },
+            MINERAL: { 
+                cost: { minerals: 30, water: 15 }, 
+                production: 3, 
+                color: '#a0a0a0',
+                label: 'Mina de Minerales'
+            },
+            SHIELD: { 
+                cost: { minerals: 40, water: 20 }, 
+                protection: 2, 
+                color: '#00bfff',
+                label: 'Generador de Escudo'
+            }
+        };
+
+        // === FUNCIÓN: ACTUALIZAR ESTADÍSTICAS ===
+        function updateStats() {
+            statsElements.energy.textContent = player.energy;
+            statsElements.minerals.textContent = player.minerals;
+            statsElements.water.textContent = player.water;
+            statsElements.time.textContent = Math.max(0, Math.floor(player.timeLeft));
+            statsElements.shield.textContent = player.shieldLevel;
+        }
+
+        // === FUNCIÓN: GENERAR RECURSOS ===
+        function spawnResource() {
+            if (resources.length < 5) {
+                const x = Math.random() * (canvas.width - 40) + 20;
+                const y = Math.random() * (canvas.height - 40) + 20;
+                const type = Math.random() > 0.5 ? 'mineral' : 'water';
+                resources.push({ 
+                    x, 
+                    y, 
+                    radius: 8, 
+                    type,
+                    color: type === 'mineral' ? '#a0a0a0' : '#00bfff'
+                });
+            }
+        }
+
+        // === FUNCIÓN: GENERAR METEORITOS ===
+        function spawnMeteorite() {
+            if (meteorites.length < 4) {
+                const side = Math.floor(Math.random() * 4);
+                let x, y;
+
+                switch(side) {
+                    case 0: x = -20; y = Math.random() * canvas.height; break;
+                    case 1: x = canvas.width + 20; y = Math.random() * canvas.height; break;
+                    case 2: x = Math.random() * canvas.width; y = -20; break;
+                    case 3: x = Math.random() * canvas.width; y = canvas.height + 20; break;
+                }
+
+                const speed = Math.random() * 1.2 + 0.5;
+                const angle = Math.atan2(player.baseY - y, player.baseX - x);
+                const dx = Math.cos(angle) * speed;
+                const dy = Math.sin(angle) * speed;
+
+                meteorites.push({
+                    x,
+                    y,
+                    radius: Math.random() * 15 + 10,
+                    dx,
+                    dy,
+                    color: '#7f8c8d',
+                    borderColor: '#5d6d7e'
+                });
+            }
+        }
+
+        // === FUNCIÓN: CONSTRUIR ESTRUCTURAS ===
+        function buildStructure(type) {
+            const structure = STRUCTURE_TYPES[type];
+            if (player.minerals >= structure.cost.minerals && player.water >= structure.cost.water) {
+                player.minerals -= structure.cost.minerals;
+                player.water -= structure.cost.water;
+
+                const angle = Math.random() * Math.PI * 2;
+                const distance = type === 'ENERGY' ? 70 + Math.random() * 30 : 
+                                 type === 'MINERAL' ? 120 + Math.random() * 30 : 
+                                 170 + Math.random() * 30;
+
+                structures.push({
+                    x: player.baseX + Math.cos(angle) * distance,
+                    y: player.baseY + Math.sin(angle) * distance,
+                    radius: 15,
+                    type,
+                    data: structure
+                });
+
+                if (type === 'SHIELD') player.shieldLevel += structure.protection;
+                updateStats();
+            }
+        }
+
+        // === MANEJO DE CLICS ===
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+
+            const x = (e.clientX - rect.left) * scaleX;
+            const y = (e.clientY - rect.top) * scaleY;
+            const distanceToBase = Math.sqrt(Math.pow(x - player.baseX, 2) + Math.pow(y - player.baseY, 2));
+
+            if (distanceToBase > 50 && distanceToBase < 200) {
+                if (distanceToBase < 100) buildStructure('ENERGY');
+                else if (distanceToBase < 150) buildStructure('MINERAL');
+                else buildStructure('SHIELD');
+            }
+        });
+
+        // === FUNCIÓN: RECOLECTAR RECURSOS ===
+        function collectResources() {
+            for (let i = resources.length - 1; i >= 0; i--) {
+                const resource = resources[i];
+                const distance = Math.sqrt(Math.pow(resource.x - player.baseX, 2) + Math.pow(resource.y - player.baseY, 2));
+
+                if (distance < player.radius + resource.radius) {
+                    if (resource.type === 'mineral') player.minerals += 10;
+                    else player.water += 8;
+                    resources.splice(i, 1);
+                    updateStats();
+                }
+            }
+        }
+
+        // === FUNCIÓN: DETECTAR COLISIONES ===
+        function checkCollisions() {
+            // Colisiones meteoritos - base/estructuras
+            for (let i = meteorites.length - 1; i >= 0; i--) {
+                const meteor = meteorites[i];
+                const distanceToBase = Math.sqrt(Math.pow(meteor.x - player.baseX, 2) + Math.pow(meteor.y - player.baseY, 2));
+
+                // Colisión con base
+                if (distanceToBase < player.radius + meteor.radius) {
+                    if (player.shieldLevel > 0) {
+                        player.shieldLevel -= 1;
+                    } else {
+                        player.energy -= Math.floor(meteor.radius * 1.5);
+                        if (player.energy <= 0) endGame(false);
+                    }
+                    meteorites.splice(i, 1);
+                    updateStats();
+                    continue;
+                }
+
+                // Colisión con estructuras
+                for (let j = structures.length - 1; j >= 0; j--) {
+                    const structure = structures[j];
+                    const distanceToStruct = Math.sqrt(Math.pow(meteor.x - structure.x, 2) + Math.pow(meteor.y - structure.y, 2));
+
+                    if (distanceToStruct < structure.radius + meteor.radius) {
+                        if (structure.type === 'SHIELD') player.shieldLevel -= structure.data.protection;
+                        structures.splice(j, 1);
+                        meteorites.splice(i, 1);
+                        updateStats();
+                        break;
+                    }
+                }
+            }
+        }
+
+        // === FUNCIÓN: PRODUCIR RECURSOS ===
+        function produceResources() {
+            structures.forEach(structure => {
+                if (structure.type === 'ENERGY') player.energy = Math.min(player.energy + structure.data.production, 500);
+                else if (structure.type === 'MINERAL') player.minerals = Math.min(player.minerals + structure.data.production, 500);
+            });
+            updateStats();
+        }
+
+        // === FUNCIÓN: FINALIZAR JUEGO ===
+        function endGame(isVictory) {
+            cancelAnimationFrame(gameLoopId);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 36px Arial';
+            ctx.fillText(isVictory ? '¡VICTORIA!' : '¡DERROTA!', canvas.width / 2, canvas.height / 2 - 40);
+
+            ctx.font = '18px Arial';
+            const message = isVictory 
+                ? 'Has expandido tu imperio cósmico!\nConseguiste todos los objetivos' 
+                : 'Tu base fue destruida o no alcanzaste la meta';
+            const lines = message.split('\n');
+            lines.forEach((line, index) => {
+                ctx.fillText(line, canvas.width / 2, canvas.height / 2 + (index * 25));
+            });
+
+            ctx.font = '16px Arial';
+            ctx.fillStyle = '#a0a8b3';
+            ctx.fillText('Recarga la página para volver a jugar', canvas.width / 2, canvas.height / 2 + 80);
+        }
+
+        // === BUCLE PRINCIPAL DEL JUEGO ===
+        let lastTimestamp = 0;
+        let timers = {
+            resources: 0,
+            meteorites: 0,
+            production: 0
+        };
+
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTimestamp;
+            lastTimestamp = timestamp;
+
+            // Limpiar canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Actualizar tiempo
+            player.timeLeft -= deltaTime / 1000;
+            if (player.timeLeft <= 0) {
+                const isVictory = player.minerals >= 200 && player.energy >= 300;
+                endGame(isVictory);
+                return;
+            }
+
+            // Generar recursos cada 3 segundos
+            timers.resources += deltaTime;
+            if (timers.resources >= 3000) {
+                spawnResource();
+                timers.resources = 0;
+            }
+
+            // Generar meteoritos cada 3.5 a 6 segundos
+            timers.meteorites += deltaTime;
+            if (timers.meteorites >= Math.random() * 2500 + 3500) {
+                spawnMeteorite();
+                timers.meteorites = 0;
+            }
+
+            // Producir recursos cada 2
